@@ -1,12 +1,10 @@
 # ttlcd
 Cross-platform controller for the Thermaltake LCD Panel Kit (Tower 200 Mini Chassis Model)
 
-![Thermaltake LCD Panel Kit running ttlcd](https://raw.githubusercontent.com/bekindpleaserewind/ttlcd/main/contrib/ttlcd.jpg)
-
 ## Overview
 Implementation (rough at that) of the Thermaltake LCD Panel API.  Currently there are widgets for Kubernetes, Prometheus and stand alone nodes.
 
-Background images are streamed as fast as they can be processed (a few frames per second usually). Supported resolution is 480x128, and images are sent to the LCD as non-progressive JPEGs via JFIF streams. See contrib/background.jpg for an example image. Animated GIFs are not supported; only their first frame is used.
+Background images are streamed as fast as they can be processed (a few frames per second usually). Supported resolution is 480x128, and images are sent to the LCD as non-progressive JPEGs via JFIF streams. See contrib/background-stats.png for an example image. Animated GIFs are not supported; only their first frame is used.
 
 ## Usage
 ### Source
