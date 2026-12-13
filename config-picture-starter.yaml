@@ -1,0 +1,27 @@
+# Static background image with no visible widgets.
+# Replace background with the path to your own image.
+use: Node
+
+idVendor: 0x264a
+idProduct: 0x233d
+daemon: false
+
+background: contrib/background.jpg
+# Shown when ttlcd stops or the system shuts down. Use an image path instead of black for a custom screen.
+shutdown_screen: black
+orientation: top
+font_file: fonts/DejaVuSans.ttf
+font_size: 10
+font_color: "#ffffff"
+line_length: 64
+line_space: 8
+
+# The layout needs one widget to initialize the background render.
+text:
+  - string: ""
+    enabled: true
+    x: 0
+    y: 0
+    font_file: fonts/DejaVuSans.ttf
+    font_size: 1
+    font_color: "#ffffff"

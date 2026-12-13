@@ -296,6 +296,9 @@ class Kubernetes(Overlay):
 class Node(Overlay):
     def __init__(self, config, logger):
         self.cpu_utilization = None
+        self.gpu_stats = None
+        self.network_stats = None
+        self.disk_stats = None
         self.text_widgets = []
         Overlay.__init__(self, config, logger)
 
@@ -322,6 +325,21 @@ class Node(Overlay):
                     r = True
         if self.config.get('enable_cpu_utilization', False):
             for k in ['cpu_utilization_x', 'cpu_utilization_y']:
+                if self.config.get(k) is None:
+                    self.logger.error("Missing configuration argument '%s'", k)
+                    r = True
+        if self.config.get('enable_gpu_stats', False):
+            for k in ['gpu_stats_x', 'gpu_stats_y']:
+                if self.config.get(k) is None:
+                    self.logger.error("Missing configuration argument '%s'", k)
+                    r = True
+        if self.config.get('enable_network_stats', False):
+            for k in ['network_stats_x', 'network_stats_y']:
+                if self.config.get(k) is None:
+                    self.logger.error("Missing configuration argument '%s'", k)
+                    r = True
+        if self.config.get('enable_disk_stats', False):
+            for k in ['disk_stats_x', 'disk_stats_y']:
                 if self.config.get(k) is None:
                     self.logger.error("Missing configuration argument '%s'", k)
                     r = True
@@ -420,6 +438,15 @@ class Node(Overlay):
         if self.config.get('enable_cpu_utilization', False):
             self.cpu_utilization = widgets.CpuUtilization(self.config, self.tmpdir, self.logger)
             self.cpu_utilization.setup(self.get_background())
+        if self.config.get('enable_gpu_stats', False):
+            self.gpu_stats = widgets.GpuStats(self.config, self.tmpdir, self.logger)
+            self.gpu_stats.setup(self.get_background())
+        if self.config.get('enable_network_stats', False):
+            self.network_stats = widgets.NetworkStats(self.config, self.tmpdir, self.logger)
+            self.network_stats.setup(self.get_background())
+        if self.config.get('enable_disk_stats', False):
+            self.disk_stats = widgets.DiskStats(self.config, self.tmpdir, self.logger)
+            self.disk_stats.setup(self.get_background())
         if self.config.get('enable_cpu_utilization_bar', False):
             self.cpu_utilization_bar = widgets.CpuUtilizationBar(self.config, self.tmpdir, self.logger)
             self.cpu_utilization_bar.setup(self.get_background())
@@ -474,6 +501,12 @@ class Node(Overlay):
             self.time.clear()
         if self.config.get('enable_cpu_utilization', False):
             self.cpu_utilization.clear()
+        if self.config.get('enable_gpu_stats', False):
+            self.gpu_stats.clear()
+        if self.config.get('enable_network_stats', False):
+            self.network_stats.clear()
+        if self.config.get('enable_disk_stats', False):
+            self.disk_stats.clear()
         if self.config.get('enable_cpu_utilization_bar', False):
             self.cpu_utilization_bar.clear()
         if self.config.get('enable_ram_available', False):
@@ -511,6 +544,12 @@ class Node(Overlay):
             self.time.draw()
         if self.config.get('enable_cpu_utilization', False):
             self.cpu_utilization.draw()
+        if self.config.get('enable_gpu_stats', False):
+            self.gpu_stats.draw()
+        if self.config.get('enable_network_stats', False):
+            self.network_stats.draw()
+        if self.config.get('enable_disk_stats', False):
+            self.disk_stats.draw()
         if self.config.get('enable_cpu_utilization_bar', False):
             self.cpu_utilization_bar.draw()
         if self.config.get('enable_ram_available', False):
@@ -550,6 +589,12 @@ class Node(Overlay):
             self.time.cleanup()
         elif self.config.get('enable_cpu_utilization', False):
             self.cpu_utilization.cleanup()
+        elif self.config.get('enable_gpu_stats', False):
+            self.gpu_stats.cleanup()
+        elif self.config.get('enable_network_stats', False):
+            self.network_stats.cleanup()
+        elif self.config.get('enable_disk_stats', False):
+            self.disk_stats.cleanup()
         elif self.config.get('enable_cpu_utilization_bar', False):
             self.cpu_utilization_bar.cleanup()
         elif self.config.get('enable_ram_available', False):
@@ -586,6 +631,12 @@ class Node(Overlay):
             self.time.shutdown()
         if self.config.get('enable_cpu_utilization', False):
             self.cpu_utilization.shutdown()
+        if self.config.get('enable_gpu_stats', False):
+            self.gpu_stats.shutdown()
+        if self.config.get('enable_network_stats', False):
+            self.network_stats.shutdown()
+        if self.config.get('enable_disk_stats', False):
+            self.disk_stats.shutdown()
         if self.config.get('enable_cpu_utilization_bar', False):
             self.cpu_utilization_bar.shutdown()
         if self.config.get('enable_ram_available', False):

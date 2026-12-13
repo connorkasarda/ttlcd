@@ -1,11 +1,11 @@
 import usb.core
 import usb.util
 import signal
-import daemon
 import struct
 import yaml
 import time
 import math
+import io
 import logging
 import argparse
 import threading
@@ -30,8 +30,10 @@ CLASS_TRIGGER = "trigger"
 
 IMAGE_PACKET_SIZE = 1020
 IMAGE_CMD_SIZE = 4
+IMAGE_PACKET_LENGTH = IMAGE_PACKET_SIZE + IMAGE_CMD_SIZE
 
 DESIRED_CONFIG = 1
+USB_DESCRIPTOR_TIMEOUT = 5000
 
 class USBControl:
 	def __init__(self, dev, logger, endpoint = None):
@@ -42,44 +44,52 @@ class USBControl:
 	
 	def read(self, buflen = -1, timeout = 10000):
 		try:
-			self.lock.acquire()
-			if buflen >= 0:
-				buf = usb.util.create_buffer(buflen)
-			else:
-				buf = 0
-			self.endpoint.read(buf, timeout)
-			return(buf)
-		except:
-			self.logger.warning("Failed to get data for endpoint {}".format(self.endpoint))
-		finally:
-			self.lock.release()
+			with self.lock:
+				if buflen >= 0:
+					buf = usb.util.create_buffer(buflen)
+				else:
+					buf = 0
+				self.endpoint.read(buf, timeout)
+				return(buf)
+		except usb.core.USBTimeoutError:
+			self.logger.debug("Timed out reading endpoint %s", self.endpoint)
+			return(None)
+		except usb.core.USBError as e:
+			self.logger.warning("USB read failed for endpoint %s: %s", self.endpoint, e)
+			return(None)
 
 	def write(self, data = ""):
 		try:
-			self.lock.acquire()
-			self.endpoint.write(data)
-		except:
-			self.logger.warning("Failed to send data for endpoint {}".format(self.endpoint))
-		finally:
-			self.lock.release()
+			with self.lock:
+				written = self.endpoint.write(data)
+			if written != len(data):
+				self.logger.warning("Short USB write for endpoint %s: %d of %d bytes", self.endpoint, written, len(data))
+				return(False)
+			return(True)
+		except usb.core.USBError as e:
+			self.logger.warning("USB write failed for endpoint %s: %s", self.endpoint, e)
+			return(False)
 
 	def control(self, bmRquestType, bmRequest, wValue, wIndex, buf = False, buflen = -1):
 		try:
-			self.lock.acquire()
-			if buf != False:
-				assert self.device.ctrl_transfer(bmRquestType, bmRequest, wValue, wIndex, buf) == len(buf)
-			elif buflen >= 0:
-				ret = self.device.ctrl_transfer(bmRquestType, bmRequest, wValue, wIndex, buflen)
-				return(''.join([chr(x) for x in ret]))
-			else:
-				assert self.device.ctrl_transfer(bmRquestType, bmRequest, wValue, wIndex, 0) == 0
-		except:
-			self.logger.warning("Failed to perform control transfer")
-		finally:
-			self.lock.release()
+			with self.lock:
+				if buf != False:
+					assert self.device.ctrl_transfer(bmRquestType, bmRequest, wValue, wIndex, buf) == len(buf)
+				elif buflen >= 0:
+					ret = self.device.ctrl_transfer(bmRquestType, bmRequest, wValue, wIndex, buflen)
+					return(''.join([chr(x) for x in ret]))
+				else:
+					assert self.device.ctrl_transfer(bmRquestType, bmRequest, wValue, wIndex, 0) == 0
+		except usb.core.USBError as e:
+			self.logger.warning("USB control transfer failed: %s", e)
 
 	def descriptor(self, index, language):
-		return(usb.util.get_string(self.device, index, language))
+		default_timeout = self.device.default_timeout
+		try:
+			self.device.default_timeout = USB_DESCRIPTOR_TIMEOUT
+			return(usb.util.get_string(self.device, index, language))
+		finally:
+			self.device.default_timeout = default_timeout
 
 	def build(self, padding_len, *args):
 		if padding_len > 0:
@@ -134,7 +144,6 @@ class Write(threading.Thread):
 
 	def run(self):
 		global GLOBAL_INIT_LOCK, MAX_GLOBAL_INIT, GLOBAL_RUNNING
-		self.running = True
 		self.control = USBControl(self.device, self.logger, self.endpoint)
 
 		self.logger.info("Write Started")
@@ -159,23 +168,29 @@ class Write(threading.Thread):
 
 		while self.running and GLOBAL_INIT_LOCK < MAX_GLOBAL_INIT:
 			if GLOBAL_INIT_LOCK >= 1 and GLOBAL_INIT_LOCK < 2:
-				self.control.write(self.control.build(436, 0x85, 0x01, 0x00, 0x80))
+				written = self.control.write(self.control.build(436, 0x85, 0x01, 0x00, 0x80))
 				GLOBAL_INIT_LOCK = GLOBAL_INIT_LOCK + 1
+				self.logger.info("USB initialization step %d: command 0x85 %s", GLOBAL_INIT_LOCK - 1, "sent" if written else "failed")
 			if GLOBAL_INIT_LOCK >= 3 and GLOBAL_INIT_LOCK < 4:
-				self.control.write(self.control.build(436, 0x87, 0x01, 0x00, 0x80))
+				written = self.control.write(self.control.build(436, 0x87, 0x01, 0x00, 0x80))
 				GLOBAL_INIT_LOCK = GLOBAL_INIT_LOCK + 1
+				self.logger.info("USB initialization step %d: command 0x87 %s", GLOBAL_INIT_LOCK - 1, "sent" if written else "failed")
 			if GLOBAL_INIT_LOCK >= 5 and GLOBAL_INIT_LOCK < 6:
-				self.control.write(self.control.build(436, 0x85, 0x01, 0x00, 0x80))
+				written = self.control.write(self.control.build(436, 0x85, 0x01, 0x00, 0x80))
 				GLOBAL_INIT_LOCK = GLOBAL_INIT_LOCK + 1
+				self.logger.info("USB initialization step %d: command 0x85 %s", GLOBAL_INIT_LOCK - 1, "sent" if written else "failed")
 			if GLOBAL_INIT_LOCK >= 7 and GLOBAL_INIT_LOCK < 8:
-				self.control.write(self.control.build(436, 0x87, 0x01, 0x00, 0x80))
+				written = self.control.write(self.control.build(436, 0x87, 0x01, 0x00, 0x80))
 				GLOBAL_INIT_LOCK = GLOBAL_INIT_LOCK + 1
+				self.logger.info("USB initialization step %d: command 0x87 %s", GLOBAL_INIT_LOCK - 1, "sent" if written else "failed")
 			if GLOBAL_INIT_LOCK >= 9 and GLOBAL_INIT_LOCK < 10:
-				self.control.write(self.control.build(436, 0x84, 0x01, 0x00, 0x80))
+				written = self.control.write(self.control.build(436, 0x84, 0x01, 0x00, 0x80))
 				GLOBAL_INIT_LOCK = GLOBAL_INIT_LOCK + 1
+				self.logger.info("USB initialization step %d: command 0x84 %s", GLOBAL_INIT_LOCK - 1, "sent" if written else "failed")
 			if GLOBAL_INIT_LOCK >= 11 and GLOBAL_INIT_LOCK < 12:
-				self.control.write(self.control.build(436, 0x81, 0x01, 0x00, 0x80))
+				written = self.control.write(self.control.build(436, 0x81, 0x01, 0x00, 0x80))
 				GLOBAL_INIT_LOCK = GLOBAL_INIT_LOCK + 1
+				self.logger.info("USB initialization step %d: command 0x81 %s", GLOBAL_INIT_LOCK - 1, "sent" if written else "failed")
 
 			time.sleep(0.1)
 		
@@ -194,7 +209,6 @@ class Read(threading.Thread):
 	
 	def run(self):
 		global GLOBAL_INIT_LOCK, MAX_GLOBAL_INIT, GLOBAL_RUNNING
-		self.running = True
 		self.control = USBControl(self.device, self.logger, self.endpoint)
 
 		self.logger.info("Read Started")
@@ -219,22 +233,40 @@ class Read(threading.Thread):
 		while self.running and GLOBAL_INIT_LOCK < MAX_GLOBAL_INIT:
 			if GLOBAL_INIT_LOCK >= 2 and GLOBAL_INIT_LOCK < 3:
 				data = self.control.read(440)
+				if data is None:
+					self.logger.warning("USB initialization step 2: timed out reading endpoint %s", self.endpoint)
 				GLOBAL_INIT_LOCK = GLOBAL_INIT_LOCK + 1
+				self.logger.info("USB initialization step 2: response read %s", "completed" if data is not None else "timed out")
 			if GLOBAL_INIT_LOCK >= 4 and GLOBAL_INIT_LOCK < 5:
 				data = self.control.read(440)
+				if data is None:
+					self.logger.warning("USB initialization step 4: timed out reading endpoint %s", self.endpoint)
 				GLOBAL_INIT_LOCK = GLOBAL_INIT_LOCK + 1
+				self.logger.info("USB initialization step 4: response read %s", "completed" if data is not None else "timed out")
 			if GLOBAL_INIT_LOCK >= 6 and GLOBAL_INIT_LOCK < 7:
 				data = self.control.read(440)
+				if data is None:
+					self.logger.warning("USB initialization step 6: timed out reading endpoint %s", self.endpoint)
 				GLOBAL_INIT_LOCK = GLOBAL_INIT_LOCK + 1
+				self.logger.info("USB initialization step 6: response read %s", "completed" if data is not None else "timed out")
 			if GLOBAL_INIT_LOCK >= 8 and GLOBAL_INIT_LOCK < 9:
 				data = self.control.read(440)
+				if data is None:
+					self.logger.warning("USB initialization step 8: timed out reading endpoint %s", self.endpoint)
 				GLOBAL_INIT_LOCK = GLOBAL_INIT_LOCK + 1
+				self.logger.info("USB initialization step 8: response read %s", "completed" if data is not None else "timed out")
 			if GLOBAL_INIT_LOCK >= 10 and GLOBAL_INIT_LOCK < 11:
 				data = self.control.read(440)
+				if data is None:
+					self.logger.warning("USB initialization step 10: timed out reading endpoint %s", self.endpoint)
 				GLOBAL_INIT_LOCK = GLOBAL_INIT_LOCK + 1
+				self.logger.info("USB initialization step 10: response read %s", "completed" if data is not None else "timed out")
 			if GLOBAL_INIT_LOCK >= 12 and GLOBAL_INIT_LOCK < 13:
 				data = self.control.read(440)
+				if data is None:
+					self.logger.warning("USB initialization step 12: timed out reading endpoint %s", self.endpoint)
 				GLOBAL_INIT_LOCK = GLOBAL_INIT_LOCK + 1
+				self.logger.info("USB initialization step 12: response read %s", "completed" if data is not None else "timed out")
 			
 			time.sleep(0.1)
 
@@ -248,6 +280,7 @@ class Main(threading.Thread):
 		self.running = False
 		self.block = False
 		self.orientate_image = 0
+		self.shutdown_frame_data = None
 		self.logger.info("Loaded Main Driver")
 		threading.Thread.__init__(self)
 	
@@ -260,9 +293,88 @@ class Main(threading.Thread):
 	def orientate(self, mode):
 		self.orientate_image = mode
 
+	def _frame_packets(self, image_data):
+		iterations = math.ceil(len(image_data) / IMAGE_PACKET_SIZE)
+		for index in range(iterations):
+			start = index * IMAGE_PACKET_SIZE
+			chunk = image_data[start:start + IMAGE_PACKET_SIZE]
+			if index == 0:
+				command = bytes((0x08, iterations, 0x00, 0x80))
+			else:
+				command = bytes((0x08, index, 0x00, 0x00))
+			yield (command + chunk).ljust(IMAGE_PACKET_LENGTH, b"\x00")
+
+	def _send_frame(self, image_data):
+		packets = list(self._frame_packets(image_data))
+		sent_packets = 0
+		for packet in packets:
+			while self.block:
+				time.sleep(0.25)
+			if self.control.write(packet):
+				sent_packets += 1
+		return sent_packets, len(packets)
+
+	def _wait_for_frame_acknowledgement(self):
+		global GLOBAL_STAT
+
+		deadline = time.monotonic() + 3
+		while GLOBAL_STAT and time.monotonic() < deadline:
+			time.sleep(0.05)
+		return not GLOBAL_STAT
+
+	def _create_shutdown_frame_data(self):
+		shutdown_screen = self.config.get("shutdown_screen", "black")
+		if shutdown_screen is None or (
+			isinstance(shutdown_screen, str) and shutdown_screen.lower() == "black"
+		):
+			image = Image.new("RGB", (480, 128), (0, 0, 0))
+		elif isinstance(shutdown_screen, str):
+			with Image.open(shutdown_screen) as source:
+				image = source.convert("RGB").resize((480, 128))
+		else:
+			raise ValueError("shutdown_screen must be 'black' or an image file path")
+
+		if self.orientate_image > 0:
+			image = image.rotate(self.orientate_image)
+
+		image_buffer = io.BytesIO()
+		image.save(
+			image_buffer,
+			"JPEG",
+			quality=80,
+			optimize=True,
+			progressive=False,
+			dpi=util.IMAGE_DEFAULT_DPI,
+		)
+		return image_buffer.getvalue()
+
+	def _blank_display(self):
+		global GLOBAL_STAT
+
+		if not GLOBAL_RUNNING or GLOBAL_INIT_LOCK != 13:
+			return
+
+		if not self._wait_for_frame_acknowledgement():
+			self.logger.warning("Timed out waiting for previous LCD frame acknowledgement; attempting shutdown frame")
+
+		self.logger.info("Sending LCD shutdown screen")
+		if self.shutdown_frame_data is None:
+			self.shutdown_frame_data = self._create_shutdown_frame_data()
+		sent_packets, total_packets = self._send_frame(self.shutdown_frame_data)
+		if sent_packets != total_packets:
+			self.logger.warning(
+				"LCD shutdown frame transfer: %d/%d packets sent",
+				sent_packets,
+				total_packets,
+			)
+			return
+
+		GLOBAL_STAT = True
+		if not self._wait_for_frame_acknowledgement():
+			self.logger.warning("Timed out waiting for LCD shutdown frame acknowledgement")
+
 	def run(self):
 		global GLOBAL_INIT_LOCK, GLOBAL_STAT
-		self.running = True
 		self.control = USBControl(self.device, self.logger, self.endpoint)
 
 		first = 0
@@ -283,9 +395,8 @@ class Main(threading.Thread):
 		
 		if layout:
 			if not layout.setup():
+				self.logger.info("Layout initialized; waiting for USB initialization")
 				while self.running:
-					blocked = False
-
 					if GLOBAL_INIT_LOCK >= 13 and GLOBAL_INIT_LOCK < 14 and not GLOBAL_STAT:
 						if first == 0:
 							self.write_endpoint.write(self.control.build(435, 0x12, 0x01, 0x00, 0x80, 0x64))
@@ -302,61 +413,19 @@ class Main(threading.Thread):
 							rotated_image.save(image_path, "JPEG", quality = 80, optimize = True, progressive = False)
 
 						with open(image_path, "rb") as rd:
-							index = 0
-							start = 0
-							pkt_index = 1
+							image_data = rd.read()
+							iterations = math.ceil(len(image_data) / IMAGE_PACKET_SIZE)
+							if first == 1:
+								self.logger.info("Sending initial display frame in %d packets", iterations)
+							sent_packets, total_packets = self._send_frame(image_data)
 
-							raw_data = rd.read().hex()
-							bbytes = list(map(''.join, zip(*[iter(raw_data)]*2)))
-							bbytes = ['0x' + x for x in bbytes]
-							bbytes = [int(i, 0) for i in bbytes]
-
-							iterations = math.ceil(len(bbytes) / (IMAGE_PACKET_SIZE))
-
-							while index < iterations:
-								packets = []
-								pkt_command = [ 0x08, pkt_index, 0x00, 0x00 ]
-
-								if index == 0:
-									command = [0x08, iterations, 0x00, 0x80]
-									if len(bbytes) > start+IMAGE_PACKET_SIZE:
-										data = command + bbytes[0:start + IMAGE_PACKET_SIZE]
-										packet = self.control.raw_build(0, 0, *data)
-										packets.append(packet)
-									else:
-										data = command + bbytes
-										packet = self.control.raw_build(0, IMAGE_PACKET_SIZE + IMAGE_CMD_SIZE - len(data), *data)
-										packets.append(packet)
-								else:
-									if len(bbytes[start:]) > IMAGE_PACKET_SIZE:
-										data = pkt_command + bbytes[start:start+IMAGE_PACKET_SIZE]
-										packet = self.control.raw_build(0, 0, *data)
-										packets.append(packet)
-									else:
-										data = pkt_command + bbytes[start:]
-										packet = self.control.raw_build(0, IMAGE_PACKET_SIZE + IMAGE_CMD_SIZE - len(data), *data)
-										packets.append(packet)
-
-								for packet in packets:
-									while(self.block):
-										blocked = True
-										time.sleep(0.25)
-
-									if not blocked:
-										self.control.write(packet)
-
-									blocked = False
-
-								if index > 0:
-									pkt_index = pkt_index + 1
-
-								index = index + 1
-								start = start + IMAGE_PACKET_SIZE
-
+						if first == 1:
+							self.logger.info("Initial display frame transfer: %d/%d packets sent", sent_packets, total_packets)
 						GLOBAL_STAT = True
 					else:
 						time.sleep(0.1)
 
+				self._blank_display()
 				layout.cleanup()
 				layout.shutdown()
 
@@ -385,7 +454,6 @@ class Trigger(threading.Thread):
 
 		self.logger.info("Trigger Started")
 
-		self.running = True
 		self.control = USBControl(self.device, self.logger, self.endpoint)
 
 		self.init()
@@ -398,7 +466,7 @@ class Trigger(threading.Thread):
 			time.sleep(0.1)
 		
 		# Break out of main loop and perform confirmation read to try and avoid device lockup
-		while not GLOBAL_STAT:
+		while self.running and not GLOBAL_STAT:
 			time.sleep(0.1)
 
 		if GLOBAL_INIT_LOCK >= 13 and GLOBAL_INIT_LOCK < 14 and GLOBAL_STAT:
@@ -419,19 +487,21 @@ class Control(threading.Thread):
 		self.config = config
 		self.logger = logger
 		self.running = False
+		self.initialization_error = None
 		self.logger.info("Loaded Control Driver")
 		threading.Thread.__init__(self)
 	
 	def run(self):
-		self.running = True
 		self.control = USBControl(self.device, self.logger)
 
 		try:
 			self.init()
 		except usb.core.USBTimeoutError as e:
-			self.logger.error("USBTimeoutError: please reset your device")
+			self.initialization_error = e
+			self.logger.error("USBTimeoutError during device initialization: %s", e)
 		except usb.core.USBError as e:
-			self.logger.error("USBError: please reset your device")
+			self.initialization_error = e
+			self.logger.error("USBError during device initialization: %s", e)
 
 	def shutdown(self):
 		self.running = False
@@ -442,17 +512,24 @@ class Control(threading.Thread):
 		while self.running and GLOBAL_INIT_LOCK < MAX_GLOBAL_INIT:
 			if GLOBAL_INIT_LOCK >= 0 and GLOBAL_INIT_LOCK < 1:
 				for index in [0x02, 0x03, 0x02, 0x03, 0x02, 0x02, 0x02, 0x02, 0x02, 0x02, 0x02, 0x02]:
-					try:
-						self.control.descriptor(index, 0x0409)	# 0x0409 == English (United States)
-					except usb.core.USBTimeoutError as e:
-						self.control.descriptor(index, 0x0409)	# 0x0409 == English (United States)
+					for attempt in range(3):
+						try:
+							self.control.descriptor(index, 0x0409)	# 0x0409 == English (United States)
+							break
+						except usb.core.USBTimeoutError:
+							if attempt == 2:
+								raise
+							self.logger.warning("USB string descriptor %d timed out; retrying (%d/3)", index, attempt + 1)
+							time.sleep(0.1)
 				GLOBAL_INIT_LOCK = GLOBAL_INIT_LOCK + 1
+				self.logger.info("USB string descriptor preflight completed")
 			time.sleep(0.1)
 
 class LcdController:
 	def __init__(self, config, logger):
 		self.config = config
 		self.logger = logger
+		self._shutdown = False
 		self.dev = usb.core.find(idVendor = self.config.get('idVendor'), idProduct = self.config.get('idProduct'))
 		if self.dev is None:
 			raise ValueError('Device not found')
@@ -468,19 +545,20 @@ class LcdController:
 		if self.configuration is None or self.configuration.bConfigurationValue != DESIRED_CONFIG:
 			self.dev.set_configuration(DESIRED_CONFIG)
 
-		if self.dev.is_kernel_driver_active(0):
-			try:
-				self.dev.detach_kernel_driver(0)
-			except usb.core.USBError as e:
-				self.logger.error("Could not detatch kernel driver from interface: %s", str(e))
-				sys.exit(1)
+		if os.name != "nt":
+			if self.dev.is_kernel_driver_active(0):
+				try:
+					self.dev.detach_kernel_driver(0)
+				except usb.core.USBError as e:
+					self.logger.error("Could not detatch kernel driver from interface: %s", str(e))
+					sys.exit(1)
 
-		if self.dev.is_kernel_driver_active(1):
-			try:
-				self.dev.detach_kernel_driver(1)
-			except usb.core.USBError as e:
-				self.logger.error("Could not detatch kernel driver from interface: %s", str(e))
-				sys.exit(2)
+			if self.dev.is_kernel_driver_active(1):
+				try:
+					self.dev.detach_kernel_driver(1)
+				except usb.core.USBError as e:
+					self.logger.error("Could not detatch kernel driver from interface: %s", str(e))
+					sys.exit(2)
 
 		self.interfaces = []
 		self.interfaces.append(self.configuration[(0, 0)])
@@ -520,6 +598,13 @@ class LcdController:
 		self.write.set_class(CLASS_TRIGGER, self.trigger)
 
 		self.main.orientate(self.orientation)
+		self.main.shutdown_frame_data = self.main._create_shutdown_frame_data()
+
+		if threading.current_thread() is threading.main_thread():
+			signal.signal(signal.SIGTERM, signal.default_int_handler)
+
+		for thread in (self.control, self.write, self.read, self.main, self.trigger):
+			thread.running = True
 
 		self.control.start()
 		self.write.start()
@@ -527,10 +612,14 @@ class LcdController:
 		self.main.start()
 		self.trigger.start()
 
-		self.logger.info("ttlcd is running")
-
 		while not GLOBAL_RUNNING:
+			if self.control.initialization_error is not None:
+				error = self.control.initialization_error
+				self.shutdown()
+				raise RuntimeError("USB device initialization failed") from error
 			time.sleep(0.1)
+
+		self.logger.info("ttlcd is running")
 
 		# Wait for Main to exit
 		self.main.join()
@@ -538,17 +627,31 @@ class LcdController:
 		# Cleanup
 		self.shutdown()
 
-		# Wait for remaining threads to exit
-		self.control.join()
-		self.write.join()
-		self.read.join()
-
 	def shutdown(self):
+		if self._shutdown:
+			return
+		self._shutdown = True
+
 		self.write.shutdown()
 		self.read.shutdown()
 		self.main.shutdown()
-		self.trigger.shutdown()
 		self.control.shutdown()
+
+		for thread in (self.control, self.write, self.read, self.main):
+			if thread.ident is not None:
+				while thread.is_alive():
+					try:
+						thread.join(timeout = 0.25)
+					except KeyboardInterrupt:
+						self.logger.info("Continuing shutdown...")
+
+		self.trigger.shutdown()
+		if self.trigger.ident is not None:
+			while self.trigger.is_alive():
+				try:
+					self.trigger.join(timeout = 0.25)
+				except KeyboardInterrupt:
+					self.logger.info("Continuing shutdown...")
 
 		usb.util.dispose_resources(self.dev)
 
@@ -577,7 +680,7 @@ def setup_logger(log_file = False, daemon = False):
 if __name__ == "__main__":
 	parser = argparse.ArgumentParser(
 		prog = "ttlcd",
-		description = 'Linux controller for the Thermaltake LCD Panel Kit (Tower 200 Mini Chassis Model)',
+		description = 'Controller for the Thermaltake LCD Panel Kit (Tower 200 Mini Chassis Model)',
 		epilog = 'Donations are greatly appreciated and can be made at: https://buymeacoffee.com/bekindpleaserewind'
 	)
 
@@ -602,6 +705,10 @@ if __name__ == "__main__":
 			log_file = config.get('log_file')
 
 	if config.get('daemon', False) or args.daemon:
+		if os.name == "nt":
+			parser.error("daemon mode is only supported on Unix; set daemon: false and omit --daemon")
+		import daemon
+
 		with daemon.DaemonContext(umask = 0o077, ):
 			logger = setup_logger(log_file, config.get('daemon', False))
 			lcd = LcdController(config, logger)
