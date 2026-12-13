@@ -1,4 +1,5 @@
 import io
+import os
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -98,9 +99,10 @@ class LcdShutdownTests(unittest.TestCase):
         main.config = {}
         main.orientate_image = 0
 
-        with tempfile.NamedTemporaryFile(suffix=".png") as image_file:
-            Image.new("RGB", (24, 12), (200, 30, 40)).save(image_file.name)
-            main.config["shutdown_screen"] = image_file.name
+        with tempfile.TemporaryDirectory() as temp_dir:
+            image_path = os.path.join(temp_dir, "shutdown.png")
+            Image.new("RGB", (24, 12), (200, 30, 40)).save(image_path)
+            main.config["shutdown_screen"] = image_path
             image_data = main._create_shutdown_frame_data()
 
         with Image.open(io.BytesIO(image_data)) as image:

@@ -300,6 +300,7 @@ class Node(Overlay):
         self.network_stats = None
         self.disk_stats = None
         self.text_widgets = []
+        self.os_info = None
         Overlay.__init__(self, config, logger)
 
     def validate_config(self):
@@ -423,6 +424,11 @@ class Node(Overlay):
                 if self.config.get(k) is None:
                     self.logger.error("Missing configuration argument '%s'", k)
                     r = True
+        if self.config.get('enable_os_info', False):
+            for k in ['os_info_x', 'os_info_y']:
+                if self.config.get(k) is None:
+                    self.logger.error("Missing configuration argument '%s'", k)
+                    r = True
 
         return(r)
 
@@ -489,6 +495,9 @@ class Node(Overlay):
         if self.config.get('enable_uptime', False):
             self.uptime = widgets.Uptime(self.config, self.tmpdir, self.logger)
             self.uptime.setup(self.get_background())
+        if self.config.get('enable_os_info', False):
+            self.os_info = widgets.OsInfo(self.config, self.tmpdir, self.logger)
+            self.os_info.setup(self.get_background())
 
         # Success
         return(False)
@@ -534,6 +543,8 @@ class Node(Overlay):
             self.cpufreq.clear()
         if self.config.get('enable_uptime', False):
             self.uptime.clear()
+        if self.config.get('enable_os_info', False):
+            self.os_info.clear()
  
         # We retrieve a new temporary image path on first draw
         # It should be utilized in place of get_background in all
@@ -577,6 +588,8 @@ class Node(Overlay):
             self.cpufreq.draw()
         if self.config.get('enable_uptime', False):
             self.uptime.draw()
+        if self.config.get('enable_os_info', False):
+            self.os_info.draw()
 
         return(Overlay.display(self, orientation = 0, quality = 80, optimize = False))
     
@@ -623,6 +636,8 @@ class Node(Overlay):
             self.cpufreq.cleanup()
         elif self.config.get('enable_uptime', False):
             self.uptime.cleanup()
+        elif self.config.get('enable_os_info', False):
+            self.os_info.cleanup()
 
     def shutdown(self):
         if self.config.get('enable_date', False):
@@ -664,3 +679,5 @@ class Node(Overlay):
             self.cpufreq.shutdown()
         if self.config.get('enable_uptime', False):
             self.uptime.shutdown()
+        if self.config.get('enable_os_info', False):
+            self.os_info.shutdown()

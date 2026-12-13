@@ -1,5 +1,7 @@
 import usb.core
 import usb.util
+import usb.backend.libusb1
+import sys
 import signal
 import struct
 import yaml
@@ -10,13 +12,18 @@ import logging
 import argparse
 import threading
 import os
-import sys
 
 from PIL import Image
 
 import util
 import layouts
- 
+
+if sys.platform == "win32":
+	try:
+		import libusb_package
+	except ImportError:
+		libusb_package = None
+
 GLOBAL_INIT_LOCK = 0
 MAX_GLOBAL_INIT = 13
 
@@ -63,8 +70,11 @@ class USBControl:
 			with self.lock:
 				written = self.endpoint.write(data)
 			if written != len(data):
-				self.logger.warning("Short USB write for endpoint %s: %d of %d bytes", self.endpoint, written, len(data))
-				return(False)
+				# libusb on Windows reports one byte too many for interrupt OUT
+				# transfers whose size is an exact endpoint maximum packet size.
+				if not (sys.platform == "win32" and written == len(data) + 1):
+					self.logger.warning("Short USB write for endpoint %s: %d of %d bytes", self.endpoint, written, len(data))
+					return(False)
 			return(True)
 		except usb.core.USBError as e:
 			self.logger.warning("USB write failed for endpoint %s: %s", self.endpoint, e)
@@ -530,7 +540,16 @@ class LcdController:
 		self.config = config
 		self.logger = logger
 		self._shutdown = False
-		self.dev = usb.core.find(idVendor = self.config.get('idVendor'), idProduct = self.config.get('idProduct'))
+		backend = None
+		if sys.platform == "win32" and libusb_package is not None:
+			backend = usb.backend.libusb1.get_backend(
+				find_library=lambda _: libusb_package.get_library_path()
+			)
+		self.dev = usb.core.find(
+			backend=backend,
+			idVendor=self.config.get('idVendor'),
+			idProduct=self.config.get('idProduct')
+		)
 		if self.dev is None:
 			raise ValueError('Device not found')
 		
@@ -602,6 +621,8 @@ class LcdController:
 
 		if threading.current_thread() is threading.main_thread():
 			signal.signal(signal.SIGTERM, signal.default_int_handler)
+			if hasattr(signal, "SIGBREAK"):
+				signal.signal(signal.SIGBREAK, signal.default_int_handler)
 
 		for thread in (self.control, self.write, self.read, self.main, self.trigger):
 			thread.running = True

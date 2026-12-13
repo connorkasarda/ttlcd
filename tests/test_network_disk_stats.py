@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
+import ntpath
 
 import widgets
 
@@ -112,6 +113,7 @@ class DiskStatsTests(unittest.TestCase):
         }
 
         with (
+            patch.object(widgets.os, "name", "posix"),
             patch("widgets.psutil.disk_partitions", return_value=partitions),
             patch("widgets.psutil.disk_usage", side_effect=usages.get) as disk_usage,
             patch.object(disk, "_physical_disks", side_effect=physical_disks.get),
@@ -131,6 +133,7 @@ class DiskStatsTests(unittest.TestCase):
         usage = SimpleNamespace(total=2048 * gib, used=512 * gib, free=1536 * gib)
 
         with (
+            patch.object(widgets.os, "name", "posix"),
             patch("widgets.psutil.disk_partitions", return_value=[partition]),
             patch("widgets.psutil.disk_usage", return_value=usage),
             patch.object(disk, "_physical_disks", return_value={"nvme0n1"}),
@@ -153,6 +156,7 @@ class DiskStatsTests(unittest.TestCase):
             patch.dict("widgets.os.environ", {"SystemDrive": "C:"}),
             patch("widgets.psutil.disk_partitions", return_value=partitions),
             patch("widgets.psutil.disk_usage", return_value=usage) as disk_usage,
+            patch.object(disk, "_physical_disks", side_effect=lambda device: {"c:"} if str(device).upper().startswith("C:") else {"d:"}),
         ):
             disk.tick()
 

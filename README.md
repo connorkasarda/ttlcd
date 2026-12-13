@@ -17,24 +17,34 @@ General source build instructions.
 
 The computer-stats starter shows CPU, auto-detected NVIDIA GPU, and RAM stats, aggregate network receive/send rates, plus usage and free space across mounted filesystems on the OS drive.
 
+The computer-stats starter begins with an OS column showing the distribution or Windows release and version/build. The remaining CPU, network, GPU, disk, and RAM columns use uniform 80-pixel spacing.
+
 ### Windows
 
 1. Install Python and create a virtual environment in the repository directory: `py -m venv .venv`.
 2. Install dependencies with `.\.venv\Scripts\python.exe -m pip install -r requirements.txt`.
-3. Install a libusb-compatible driver for the LCD device (for example, WinUSB with Zadig). Replacing a device's USB driver may affect other software that uses it.
-4. Copy a starter config to `config.yaml`, then run `.\.venv\Scripts\python.exe .\ttlcd.py --config .\config.yaml` from the repository directory. Stop it with Ctrl+C. Keep `daemon: false`; Unix daemon and service scripts are not used on Windows.
+3. Install a libusb-compatible WinUSB driver for both LCD interfaces with Zadig. Replacing these drivers may affect other software that uses the LCD.
+4. Copy a starter config to `config.yaml`, then run `windows\start.ps1` or `.\venv\Scripts\python.exe .\ttlcd.py --config .\config.yaml`. Stop manual mode with `windows\stop.ps1` or Ctrl+C. Keep `daemon: false`.
+
+To install ttlcd as a boot-time Windows service, run `windows\install-service.ps1` from an elevated/developer shell. The installer prompts for administrator access, validates `daemon: false`, and creates the `ttlcd` Windows service with automatic startup. Start and stop it with `windows\service-start.ps1` and `windows\service-stop.ps1`. Uninstall it with `windows\uninstall-service.ps1`.
 
 The computer-stats layout supports Windows CPU, memory, GPU, and network statistics. Disk statistics report the system drive's volume; I/O wait is unavailable on Windows.
 
 ### Manual background run
 
-From the repository directory, run `./start.sh` to launch ttlcd with `config.yaml`, or pass another config file, for example `./start.sh config-computer-stats-starter.yaml`. The script prompts for sudo if needed, writes its PID to `/run/ttlcd.pid`, and logs to `/var/log/ttlcd.log`. Run `./stop.sh` to stop it cleanly. These scripts only manage a manual background run; they do not install or configure a boot-time service. Keep any other controller for the same LCD stopped while ttlcd runs.
+From the repository directory, run `./linux/start.sh` to launch ttlcd with `config.yaml`, or pass another config file, for example `./linux/start.sh config-computer-stats-starter.yaml`. The script prompts for sudo if needed, writes its PID to `/run/ttlcd.pid`, and logs to `/var/log/ttlcd.log`. Run `./linux/stop.sh` to stop it cleanly. These scripts only manage a manual background run; they do not install or configure a boot-time service.
 
 ### Boot-time service
 
-Run `./install-service.sh` from the repository directory to install and enable the systemd service for the next boot. It uses `config.yaml` by default, or accepts another config path, and disables the known competing `tt-lcd-rc.service` user unit. The installer enables boot-time startup but does not start ttlcd immediately. Use `./service-start.sh` and `./service-stop.sh` to start or stop the service now; systemd stops it cleanly during shutdown. By default, ttlcd sends a black frame when it stops or the system shuts down. Set `shutdown_screen` to an image path to show a custom 480x128 screen instead, or to `black` to blank it. This updates the displayed image but does not cut LCD power. At the next service startup, the configured display content is sent again. View service logs with `journalctl -u ttlcd.service -f`.
+Run `./linux/install-service.sh` from the repository directory to install and enable the systemd service for the next boot. It uses `config.yaml` by default, or accepts another config path. The installer enables boot-time startup but does not start ttlcd immediately. Use `./linux/service-start.sh` and `./linux/service-stop.sh` to start or stop the service now. By default, ttlcd sends a black frame when it stops or the system shuts down. Set `shutdown_screen` to an image path to show a custom 480x128 screen instead, or to `black` to blank it.
 
-The manual `./start.sh [config.yaml]` and `./stop.sh` scripts remain available when the service is stopped or has failed. To use manual mode while the service is enabled, stop the service first with `./service-stop.sh`; the shared lock prevents both launch paths from accessing the LCD at once. The service runs as root for USB access and requires `daemon: false` in its configuration.
+## Repository layout
+
+- `ttlcd.py`, `layouts.py`, `widgets.py`, and `util.py` contain the cross-platform application.
+- `linux/` contains Linux and systemd entry-point scripts.
+- `windows/` contains Windows and NSSM entry-point scripts.
+
+Use the platform folders for discoverability; use the root shortcuts for existing automation.
 
 ## Permissions and USB Devices
 

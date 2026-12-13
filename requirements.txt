@@ -9,3 +9,4 @@ pyusb==1.2.1
 PyYAML==6.0.4
 setuptools==71.1.0
 uptime==3.0.1
+libusb-package==1.0.30.1; sys_platform == "win32"

@@ -12,6 +12,7 @@ import psutil
 import uptime
 import kubernetes
 import prometheus_api_client as prom
+import platform
 
 from PIL import Image, ImageDraw, ImageFont, ImageColor
 
@@ -713,7 +714,7 @@ class DiskStats(Widget):
             )
         else:
             root_partition = next(
-                (partition for partition in partitions if partition.mountpoint == os.path.abspath(os.sep)),
+                (partition for partition in partitions if partition.mountpoint == os.path.abspath(os.sep) or partition.mountpoint == "/"),
                 None,
             )
         if root_partition is None:
@@ -1217,3 +1218,57 @@ class PrometheusClusterDiskThroughput(Widget):
             self.value = str("{:d}G".format(int(self.value / 1024 / 1024 / 1024)))[0:3]
 
         self.value = str(self.value).rjust(4, ' ')
+
+class OsInfo(Widget):
+    def __init__(self, config, tmpdir, logger):
+        super().__init__(config, tmpdir, logger)
+
+    @staticmethod
+    def _get_os_info():
+        system = platform.system()
+        if system == "Windows":
+            _, release, _, _ = platform.win32_ver()
+            try:
+                build = int(release.split(".")[-1])
+            except (TypeError, ValueError):
+                build = None
+
+            if build is not None and build >= 22000:
+                name = "Windows 11"
+            else:
+                name = "Windows 10"
+
+            if build is not None:
+                version = str(build)
+            elif release:
+                version = release
+            else:
+                version = platform.release() or "Unknown"
+            return name, version
+
+        if system == "Linux":
+            try:
+                with open("/etc/os-release", "r", encoding="utf-8") as os_release:
+                    fields = {}
+                    for line in os_release:
+                        if "=" in line:
+                            key, value = line.rstrip("\n").split("=", 1)
+                            fields[key] = value.strip('"')
+                name = fields.get("NAME") or platform.system()
+                version = fields.get("VERSION_ID") or fields.get("VERSION") or platform.release()
+                return name, version
+            except (FileNotFoundError, OSError):
+                return system, platform.release() or "Unknown"
+
+        return system or "Unknown", platform.release() or "Unknown"
+
+    def setup(self, background):
+        self.set_type(WIDGET_TYPE_TEXT)
+        self.set_background(background)
+        self.set_x(self.config.get('os_info_x'))
+        self.set_y(self.config.get('os_info_y'))
+        self.set_font(self.config.get('os_info_font_file', self.config.get('font_file')))
+        self.set_font_size(self.config.get('os_info_font_size', self.config.get('font_size')))
+        self.set_font_color(self.config.get('os_info_font_color', self.config.get('font_color')))
+        self.set_line_space(self.config.get('os_info_line_space', 0))
+        self.set_label(self.config.get('os_info_label', ["OS", "VER"]))
