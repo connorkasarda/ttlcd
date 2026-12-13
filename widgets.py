@@ -1272,3 +1272,4 @@ class OsInfo(Widget):
         self.set_font_color(self.config.get('os_info_font_color', self.config.get('font_color')))
         self.set_line_space(self.config.get('os_info_line_space', 0))
         self.set_label(self.config.get('os_info_label', ["OS", "VER"]))
+        self.value = self._get_os_info()

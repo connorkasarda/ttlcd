@@ -41,6 +41,7 @@ IMAGE_PACKET_LENGTH = IMAGE_PACKET_SIZE + IMAGE_CMD_SIZE
 
 DESIRED_CONFIG = 1
 USB_DESCRIPTOR_TIMEOUT = 5000
+USB_INIT_READ_TIMEOUT = 1000
 
 class USBControl:
 	def __init__(self, dev, logger, endpoint = None):
@@ -242,37 +243,37 @@ class Read(threading.Thread):
 
 		while self.running and GLOBAL_INIT_LOCK < MAX_GLOBAL_INIT:
 			if GLOBAL_INIT_LOCK >= 2 and GLOBAL_INIT_LOCK < 3:
-				data = self.control.read(440)
+				data = self.control.read(440, USB_INIT_READ_TIMEOUT)
 				if data is None:
 					self.logger.warning("USB initialization step 2: timed out reading endpoint %s", self.endpoint)
 				GLOBAL_INIT_LOCK = GLOBAL_INIT_LOCK + 1
 				self.logger.info("USB initialization step 2: response read %s", "completed" if data is not None else "timed out")
 			if GLOBAL_INIT_LOCK >= 4 and GLOBAL_INIT_LOCK < 5:
-				data = self.control.read(440)
+				data = self.control.read(440, USB_INIT_READ_TIMEOUT)
 				if data is None:
 					self.logger.warning("USB initialization step 4: timed out reading endpoint %s", self.endpoint)
 				GLOBAL_INIT_LOCK = GLOBAL_INIT_LOCK + 1
 				self.logger.info("USB initialization step 4: response read %s", "completed" if data is not None else "timed out")
 			if GLOBAL_INIT_LOCK >= 6 and GLOBAL_INIT_LOCK < 7:
-				data = self.control.read(440)
+				data = self.control.read(440, USB_INIT_READ_TIMEOUT)
 				if data is None:
 					self.logger.warning("USB initialization step 6: timed out reading endpoint %s", self.endpoint)
 				GLOBAL_INIT_LOCK = GLOBAL_INIT_LOCK + 1
 				self.logger.info("USB initialization step 6: response read %s", "completed" if data is not None else "timed out")
 			if GLOBAL_INIT_LOCK >= 8 and GLOBAL_INIT_LOCK < 9:
-				data = self.control.read(440)
+				data = self.control.read(440, USB_INIT_READ_TIMEOUT)
 				if data is None:
 					self.logger.warning("USB initialization step 8: timed out reading endpoint %s", self.endpoint)
 				GLOBAL_INIT_LOCK = GLOBAL_INIT_LOCK + 1
 				self.logger.info("USB initialization step 8: response read %s", "completed" if data is not None else "timed out")
 			if GLOBAL_INIT_LOCK >= 10 and GLOBAL_INIT_LOCK < 11:
-				data = self.control.read(440)
+				data = self.control.read(440, USB_INIT_READ_TIMEOUT)
 				if data is None:
 					self.logger.warning("USB initialization step 10: timed out reading endpoint %s", self.endpoint)
 				GLOBAL_INIT_LOCK = GLOBAL_INIT_LOCK + 1
 				self.logger.info("USB initialization step 10: response read %s", "completed" if data is not None else "timed out")
 			if GLOBAL_INIT_LOCK >= 12 and GLOBAL_INIT_LOCK < 13:
-				data = self.control.read(440)
+				data = self.control.read(440, USB_INIT_READ_TIMEOUT)
 				if data is None:
 					self.logger.warning("USB initialization step 12: timed out reading endpoint %s", self.endpoint)
 				GLOBAL_INIT_LOCK = GLOBAL_INIT_LOCK + 1

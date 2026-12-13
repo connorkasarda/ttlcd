@@ -15,7 +15,7 @@ line_length: 64
 line_space: 8
 
 enable_cpu_utilization: true
-cpu_utilization_x: 88
+cpu_utilization_x: 328
 cpu_utilization_y: 8
 cpu_utilization_font_size: 14
 cpu_utilization_label: "CPU"
@@ -23,7 +23,7 @@ cpu_utilization_line_space: 4
 cpu_utilization_font_color: "#FFFFFF"
 
 enable_ram_utilization: true
-ram_utilization_x: 408
+ram_utilization_x: 248
 ram_utilization_y: 8
 ram_utilization_font_size: 14
 ram_utilization_label:
@@ -33,28 +33,28 @@ ram_utilization_line_space: 4
 ram_utilization_font_color: "#FFFFFF"
 
 enable_gpu_stats: true
-gpu_stats_x: 248
+gpu_stats_x: 168
 gpu_stats_y: 8
 gpu_stats_font_size: 14
 gpu_stats_line_space: 4
 gpu_stats_font_color: "#FFFFFF"
 
 enable_disk_stats: true
-disk_stats_x: 328
+disk_stats_x: 88
 disk_stats_y: 8
 disk_stats_font_size: 14
 disk_stats_line_space: 4
 disk_stats_font_color: "#FFFFFF"
 
 enable_network_stats: true
-network_stats_x: 168
+network_stats_x: 8
 network_stats_y: 8
 network_stats_font_size: 14
 network_stats_line_space: 4
 network_stats_font_color: "#FFFFFF"
 
 enable_os_info: true
-os_info_x: 8
+os_info_x: 408
 os_info_y: 8
 os_info_font_size: 14
 os_info_label:
